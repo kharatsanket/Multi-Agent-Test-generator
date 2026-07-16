@@ -1,5 +1,6 @@
 from orchestrator.graph import build_graph
 
+
 def run_orchestrator(domain_plan: list, difficulty_plan: list, max_attempts: int):
     graph = build_graph()
 
@@ -15,4 +16,5 @@ def run_orchestrator(domain_plan: list, difficulty_plan: list, max_attempts: int
     }
 
     final_state = graph.invoke(initial_state)
+
     return final_state["collected_questions"]

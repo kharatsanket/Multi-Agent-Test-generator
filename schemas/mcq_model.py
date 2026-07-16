@@ -3,7 +3,7 @@ from typing import Optional, Literal, Dict
 
 class MCQ(BaseModel):
     question_id: str
-    domain: Literal["DSA", "OOPs", "DBMS"]
+    domain: Literal["DSA","OOPs","DBMS","Python","SQL"]
     difficulty: Literal["Easy", "Medium", "Hard"]
     level: Literal["Fresher", "Intermediate"]
     question: str

@@ -5,19 +5,84 @@ from core.llm_client import call_llm
 
 MAX_RETRIES = 5
 
-def parse_mcq(text: str, domain: str, difficulty: str, level: str) -> dict | None:    
+
+def parse_mcq(text: str, domain: str, difficulty: str, level: str):
+    """
+    Parse LLM response into MCQ dictionary.
+    Expected format:
+
+    QUESTION:
+    ...
+
+    OPTIONS:
+    A. ...
+    B. ...
+    C. ...
+    D. ...
+
+    ANSWER:
+    A
+
+    EXPLANATION:
+    ...
+    """
+
     try:
-        question = re.search(r"QUESTION:\n(.+?)\n\nOPTIONS:", text, re.S).group(1).strip()
-        options_block = re.search(r"OPTIONS:\n(.+?)\n\nANSWER:", text, re.S).group(1)
-        answer = re.search(r"ANSWER:\n([A-D])", text).group(1)
-        explanation = re.search(r"EXPLANATION:\n(.+)", text, re.S).group(1).strip()
+        question_match = re.search(
+            r"QUESTION:\s*(.*?)\n\s*OPTIONS:",
+            text,
+            re.DOTALL | re.IGNORECASE,
+        )
+
+        options_match = re.search(
+            r"OPTIONS:\s*(.*?)\n\s*ANSWER:",
+            text,
+            re.DOTALL | re.IGNORECASE,
+        )
+
+        answer_match = re.search(
+            r"ANSWER:\s*([A-D])",
+            text,
+            re.IGNORECASE,
+        )
+
+        explanation_match = re.search(
+            r"EXPLANATION:\s*(.*)",
+            text,
+            re.DOTALL | re.IGNORECASE,
+        )
+
+        if not (
+            question_match
+            and options_match
+            and answer_match
+            and explanation_match
+        ):
+            print("\n❌ Regex parsing failed.")
+            return None
+
+        question = question_match.group(1).strip()
+        options_block = options_match.group(1).strip()
+        answer = answer_match.group(1).upper().strip()
+        explanation = explanation_match.group(1).strip()
 
         options = {}
-        for line in options_block.strip().split("\n"):
-            key, value = line.split(".", 1)
-            options[key.strip()] = value.strip()
 
-        return {
+        for line in options_block.splitlines():
+
+            line = line.strip()
+
+            m = re.match(r"([A-D])\.\s*(.*)", line)
+
+            if m:
+                options[m.group(1)] = m.group(2).strip()
+
+        if len(options) != 4:
+            print("❌ Expected 4 options but got", len(options))
+            print(options)
+            return None
+
+        parsed = {
             "question_id": "auto-generated",
             "domain": domain,
             "difficulty": difficulty,
@@ -27,64 +92,140 @@ def parse_mcq(text: str, domain: str, difficulty: str, level: str) -> dict | Non
             "correct_option": answer,
             "explanation": explanation,
             "sample_input": None,
-            "sample_output": None
+            "sample_output": None,
         }
-    except Exception:
+
+        return parsed
+
+    except Exception as e:
+        print("\n❌ Parse Exception")
+        print(e)
+        print(text)
         return None
 
 
-def generate_mcq(domain: str, difficulty: str, level: str, avoid_questions=None) -> dict | None:
+def generate_mcq(
+    domain: str,
+    difficulty: str,
+    level: str,
+    avoid_questions=None,
+):
+
     if avoid_questions is None:
         avoid_questions = []
-    for _ in range(MAX_RETRIES):
+
+    for attempt in range(MAX_RETRIES):
+
         messages = [
-    {
-        "role": "system",
-        "content": "You generate technical MCQs for IT hiring."
-    },
-    {
-        "role": "user",
-        "content": f"""
-Generate ONE MCQ in the following format:
+            {
+                "role": "system",
+                "content": """
+You are a senior technical interviewer.
 
-QUESTION:
-<question>
+Generate ONE technically correct MCQ.
 
-OPTIONS:
-A. <option>
-B. <option>
-C. <option>
-D. <option>
+Rules:
 
-ANSWER:
-<single letter>
+1. Exactly one question.
+2. Exactly four options.
+3. Only one correct answer.
+4. Explanation must match answer.
+5. Do not use Markdown.
+6. Output ONLY in requested format.
+7. Avoid duplicate questions.
+""",
+            },
+            {
+                "role": "user",
+                "content": f"""
+Generate one interview MCQ.
 
-EXPLANATION:
-<short explanation>
+Domain:
+{domain}
 
-IMPORTANT:
-Do NOT generate questions similar to the following:
+Difficulty:
+{difficulty}
+
+Candidate Level:
+{level}
+
+Avoid these questions:
+
 {avoid_questions}
 
-Domain: {domain}
-Difficulty: {difficulty}
-Level: {level}
-"""
-    }
-    ]
+Return EXACTLY this format:
 
-        raw = call_llm(messages, temperature=0.4)
-        parsed = parse_mcq(raw, domain, difficulty, level)
+QUESTION:
+<Question>
 
-        if not parsed:
-            print("⚠️ Failed to parse MCQ")
+OPTIONS:
+A. ...
+B. ...
+C. ...
+D. ...
+
+ANSWER:
+A
+
+EXPLANATION:
+<Explanation>
+""",
+            },
+        ]
+
+        try:
+            raw = call_llm(messages, temperature=0)
+
+        except Exception as e:
+            print("\n❌ LLM Error")
+            print(e)
+            continue
+
+        print("\n" + "=" * 80)
+        print(f"LLM Attempt {attempt + 1}")
+        print("=" * 80)
+        print(raw)
+
+        parsed = parse_mcq(
+            raw,
+            domain,
+            difficulty,
+            level,
+        )
+
+        print("\nParsed Output")
+        print("-" * 80)
+        print(parsed)
+
+        if parsed is None:
+            print("❌ Failed to parse MCQ")
             continue
 
         try:
+
             mcq = MCQ(**parsed)
+
+            print("\n✅ MCQ Validation Successful")
+            print("-" * 80)
+            print(mcq)
+
             return mcq.model_dump()
+
         except ValidationError as e:
-            print("⚠️ Validation error:", e)
+
+            print("\n❌ Pydantic Validation Error")
+            print("-" * 80)
+            print(e)
+
             continue
 
+        except Exception as e:
+
+            print("\n❌ Unknown Error")
+            print("-" * 80)
+            print(e)
+
+            continue
+
+    print("\n❌ Failed to generate valid MCQ after all retries.")
     return None
