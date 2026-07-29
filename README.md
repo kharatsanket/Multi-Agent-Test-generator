@@ -1,6 +1,6 @@
 # 🤖 AI Hiring Test Generator
 
-A powerful, AI-driven API designed to automate the creation of technical screening tests for hiring. Built with **FastAPI**, **LangGraph**, and **LangChain**, this application orchestrates an intelligent agent to generate, validate, and store high-quality technical questions tailored to specific domains and difficulty levels.
+A powerful, AI-driven API designed to automate the creation of technical screening tests for hiring. Built with **FastAPI**, **LangGraph**, and **LangChain**, this application orchestrates an intelligent agent to generate , validate, and store high-quality technical questions tailored to specific domains and difficulty levels.
 
 ## ✨ Features
 
